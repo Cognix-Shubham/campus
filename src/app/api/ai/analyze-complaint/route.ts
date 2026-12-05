@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { analyzeStudentComplaint } from '@/lib/ai/complaint-analysis';
+import { checkProfanity } from '@/lib/moderation/profanity';
 
 export async function POST(req: NextRequest) {
   try {
@@ -8,6 +9,14 @@ export async function POST(req: NextRequest) {
 
     if (!complaintText || typeof complaintText !== 'string') {
       return NextResponse.json({ error: 'Complaint text is required' }, { status: 400 });
+    }
+
+    const moderation = checkProfanity(complaintText);
+    if (moderation.isProfane) {
+      return NextResponse.json(
+        { error: moderation.reason, code: 'PROFANITY_REJECTED' },
+        { status: 400 }
+      );
     }
 
     const result = await analyzeStudentComplaint({

@@ -32,35 +32,35 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col paper-canvas text-[#24251F] font-sans">
+      <body className="min-h-full flex flex-col paper-canvas text-slate-900 font-sans">
         <AuthProvider>
-          <Suspense fallback={<div className="h-16 border-b border-[#E7E1D7] bg-[#F8F4ED]" />}>
+          <Suspense fallback={<div className="h-16 border-b border-slate-200/80 bg-white/80 backdrop-blur-md" />}>
             <TopBar />
           </Suspense>
           <div className="flex-1">
             {children}
           </div>
-          {/* Global Editorial Footer */}
-          <footer className="border-t border-[#E7E1D7] bg-[#FCFAF6]/90 py-10 px-4 sm:px-6 lg:px-8 mt-16">
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-[#77766E]">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-[#35483A] flex items-center justify-center text-[#F8F4ED] font-bold text-[10px]">
+          {/* Global Modern Footer */}
+          <footer className="border-t border-slate-200/80 bg-white/80 backdrop-blur-md py-10 px-4 sm:px-6 lg:px-8 mt-16">
+            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-slate-500">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-700 to-teal-700 flex items-center justify-center text-white font-bold text-[10px] shadow-sm">
                   CC
                 </div>
-                <span className="font-bold text-[#24251F]">CampusConnect</span>
+                <span className="font-bold text-slate-900">CampusConnect</span>
                 <span>• Intelligent Operations Layer for Campus Maintenance</span>
               </div>
 
-              <div className="flex items-center gap-6">
-                <Link href="/" className="hover:text-[#24251F]">Overview</Link>
-                <Link href="/features" className="hover:text-[#24251F]">Features</Link>
-                <Link href="/how-it-works" className="hover:text-[#24251F]">Workflow</Link>
-                <Link href="/about" className="hover:text-[#24251F]">About</Link>
-                <Link href="/student" className="hover:text-[#24251F]">Student Portal</Link>
-                <Link href="/staff" className="hover:text-[#24251F]">Staff Command</Link>
+              <div className="flex flex-wrap items-center justify-center gap-6 font-medium">
+                <Link href="/" className="hover:text-emerald-700 transition-colors">Overview</Link>
+                <Link href="/features" className="hover:text-emerald-700 transition-colors">Features</Link>
+                <Link href="/how-it-works" className="hover:text-emerald-700 transition-colors">Workflow</Link>
+                <Link href="/about" className="hover:text-emerald-700 transition-colors">About</Link>
+                <Link href="/student" className="hover:text-emerald-700 transition-colors">Student Portal</Link>
+                <Link href="/staff" className="hover:text-emerald-700 transition-colors">Staff Command</Link>
               </div>
 
-              <div className="font-mono text-[11px] text-[#77766E]">
+              <div className="font-mono text-[11px] text-slate-400">
                 Operational Intelligence • 2026
               </div>
             </div>

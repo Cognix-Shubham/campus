@@ -3,17 +3,23 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserRole } from '@/lib/types';
 import { AuthUser } from '@/lib/auth/types';
-import { DEMO_PROFILES } from '@/lib/constants';
 
 interface AuthContextType {
   user: AuthUser | null;
-  role: UserRole;
+  role: UserRole | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  signup: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (
+    email: string,
+    password: string,
+    expectedRole?: UserRole
+  ) => Promise<{ success: boolean; user?: AuthUser; error?: string }>;
+  signup: (
+    name: string,
+    email: string,
+    password: string
+  ) => Promise<{ success: boolean; user?: AuthUser; error?: string }>;
   logout: () => Promise<void>;
-  loginAsDemo: (role: UserRole) => void;
   isDemoMode: boolean;
 }
 
@@ -21,35 +27,22 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [role, setRole] = useState<UserRole>('student');
   const [isLoading, setIsLoading] = useState(true);
 
-  // Load session from server / cookie on mount
+  // Load strict authenticated session from HttpOnly cookie on mount
   useEffect(() => {
     async function checkSession() {
       try {
-        const res = await fetch('/api/auth/me');
+        const res = await fetch('/api/auth/me', { cache: 'no-store' });
         const data = await res.json();
         if (data.user) {
           setUser(data.user);
-          setRole(data.user.role);
         } else {
-          // Check saved demo role or fallback to default student demo
-          const savedRole = (localStorage.getItem('campusconnect_active_role') as UserRole) || 'student';
-          const demoProfile = DEMO_PROFILES[savedRole] || DEMO_PROFILES.student;
-          setUser({
-            id: demoProfile.id,
-            name: demoProfile.name,
-            email: demoProfile.email,
-            role: demoProfile.role,
-            department: demoProfile.department,
-            avatarUrl: demoProfile.avatarUrl,
-            createdAt: new Date().toISOString(),
-          });
-          setRole(demoProfile.role);
+          setUser(null);
         }
       } catch (err) {
-        console.warn('Session check fallback', err);
+        console.warn('Session check error', err);
+        setUser(null);
       } finally {
         setIsLoading(false);
       }
@@ -58,29 +51,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     checkSession();
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, expectedRole?: UserRole) => {
     setIsLoading(true);
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, expectedRole }),
       });
 
       const data = await res.json();
-      if (!res.ok || data.error) {
+      if (!res.ok || data.error || !data.user) {
         setIsLoading(false);
         return { success: false, error: data.error || 'Authentication failed.' };
       }
 
       setUser(data.user);
-      setRole(data.user.role);
-      localStorage.setItem('campusconnect_active_role', data.user.role);
+      window.dispatchEvent(new Event('campusconnect_role_change'));
       setIsLoading(false);
-      return { success: true };
+      return { success: true, user: data.user as AuthUser };
     } catch (err: any) {
       setIsLoading(false);
-      return { success: false, error: err.message || 'Network error during login.' };
+      return { success: false, error: err?.message || 'Network error during login.' };
     }
   };
 
@@ -94,19 +86,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       const data = await res.json();
-      if (!res.ok || data.error) {
+      if (!res.ok || data.error || !data.user) {
         setIsLoading(false);
         return { success: false, error: data.error || 'Registration failed.' };
       }
 
       setUser(data.user);
-      setRole('student');
-      localStorage.setItem('campusconnect_active_role', 'student');
+      window.dispatchEvent(new Event('campusconnect_role_change'));
       setIsLoading(false);
-      return { success: true };
+      return { success: true, user: data.user as AuthUser };
     } catch (err: any) {
       setIsLoading(false);
-      return { success: false, error: err.message || 'Network error during registration.' };
+      return { success: false, error: err?.message || 'Network error during registration.' };
     }
   };
 
@@ -115,37 +106,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {}
     setUser(null);
-  };
-
-  const loginAsDemo = (targetRole: UserRole) => {
-    const demoProfile = DEMO_PROFILES[targetRole] || DEMO_PROFILES.student;
-    const demoUser: AuthUser = {
-      id: demoProfile.id,
-      name: demoProfile.name,
-      email: demoProfile.email,
-      role: demoProfile.role,
-      department: demoProfile.department,
-      avatarUrl: demoProfile.avatarUrl,
-      createdAt: new Date().toISOString(),
-    };
-    setUser(demoUser);
-    setRole(demoProfile.role);
-    localStorage.setItem('campusconnect_active_role', targetRole);
-    window.dispatchEvent(new Event('campusconnect_role_change'));
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('campusconnect_active_role');
+      window.dispatchEvent(new Event('campusconnect_role_change'));
+    }
   };
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        role,
+        role: user?.role ?? null,
         isAuthenticated: Boolean(user),
         isLoading,
         login,
         signup,
         logout,
-        loginAsDemo,
-        isDemoMode: true,
+        isDemoMode: false,
       }}
     >
       {children}

@@ -1,9 +1,24 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CAMPUS_BUILDINGS, CATEGORY_COLORS, CATEGORY_LABELS, PRIORITY_LABELS, PRIORITY_COLORS } from '@/lib/constants';
-import { Ticket } from '@/lib/types';
-import { MapPin, Building2, ChevronRight, AlertCircle, ArrowRight } from 'lucide-react';
+import {
+  CAMPUS_BUILDINGS,
+  CATEGORY_COLORS,
+  CATEGORY_LABELS,
+  PRIORITY_COLORS,
+} from '@/lib/constants';
+import { Category, Ticket } from '@/lib/types';
+import {
+  MapPin,
+  Building2,
+  ArrowRight,
+  Droplets,
+  Zap,
+  ShieldCheck,
+  Wifi,
+  Activity,
+  Layers,
+} from 'lucide-react';
 import Link from 'next/link';
 
 interface CampusPulseMapProps {
@@ -12,194 +27,404 @@ interface CampusPulseMapProps {
   selectedBuilding?: string | null;
 }
 
-export default function CampusPulseMap({ tickets, onSelectBuilding, selectedBuilding: externalSelected }: CampusPulseMapProps) {
-  const [internalSelected, setInternalSelected] = useState<string | null>(CAMPUS_BUILDINGS[0].building);
-  const [activeCategory, setActiveCategory] = useState<string>('all');
+const CATEGORY_FILTER_META: {
+  id: 'all' | Category;
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'all', label: 'All' },
+  { id: 'plumbing', label: 'Plumbing', icon: Droplets },
+  { id: 'electricity', label: 'Electrical', icon: Zap },
+  { id: 'cleanliness', label: 'Sanitation', icon: ShieldCheck },
+  { id: 'internet', label: 'Wi-Fi', icon: Wifi },
+];
 
-  const selectedBuilding = externalSelected !== undefined ? externalSelected : internalSelected;
+export default function CampusPulseMap({
+  tickets,
+  onSelectBuilding,
+  selectedBuilding: externalSelected,
+}: CampusPulseMapProps) {
+  const [internalSelected, setInternalSelected] = useState<string | null>(
+    CAMPUS_BUILDINGS[0].building
+  );
+  const [activeCategory, setActiveCategory] = useState<'all' | Category>('all');
+
+  const selectedBuilding =
+    externalSelected !== undefined ? externalSelected : internalSelected;
 
   const handleSelect = (bName: string) => {
     setInternalSelected(bName);
     if (onSelectBuilding) onSelectBuilding(bName);
   };
 
-  // Group tickets by building
-  const buildingTicketStats: Record<string, { total: number; plumbing: number; electricity: number; cleanliness: number; internet: number; urgent: number }> = {};
-  
-  CAMPUS_BUILDINGS.forEach(b => {
-    buildingTicketStats[b.building] = { total: 0, plumbing: 0, electricity: 0, cleanliness: 0, internet: 0, urgent: 0 };
+  // Group open tickets by building
+  const buildingTicketStats: Record<
+    string,
+    {
+      total: number;
+      plumbing: number;
+      electricity: number;
+      cleanliness: number;
+      internet: number;
+      urgent: number;
+    }
+  > = {};
+
+  CAMPUS_BUILDINGS.forEach((b) => {
+    buildingTicketStats[b.building] = {
+      total: 0,
+      plumbing: 0,
+      electricity: 0,
+      cleanliness: 0,
+      internet: 0,
+      urgent: 0,
+    };
   });
 
-  tickets.forEach(t => {
-    if (t.status !== 'closed') {
+  tickets.forEach((t) => {
+    if (t.status !== 'closed' && t.status !== 'resolved') {
       const stats = buildingTicketStats[t.building];
       if (stats) {
         stats.total += 1;
-        if (t.category === 'plumbing') stats.plumbing += 1;
-        if (t.category === 'electricity') stats.electricity += 1;
-        if (t.category === 'cleanliness') stats.cleanliness += 1;
-        if (t.category === 'internet') stats.internet += 1;
+        stats[t.category] += 1;
         if (t.priority === 'urgent') stats.urgent += 1;
       }
     }
   });
 
-  const selectedTickets = tickets.filter(t => t.building === selectedBuilding && t.status !== 'closed');
-  const selectedBuildingObj = CAMPUS_BUILDINGS.find(b => b.building === selectedBuilding);
+  const selectedTickets = tickets.filter(
+    (t) =>
+      t.building === selectedBuilding &&
+      t.status !== 'closed' &&
+      t.status !== 'resolved' &&
+      (activeCategory === 'all' || t.category === activeCategory)
+  );
+  const selectedBuildingObj = CAMPUS_BUILDINGS.find(
+    (b) => b.building === selectedBuilding
+  );
+  const selectedStats = selectedBuilding
+    ? buildingTicketStats[selectedBuilding]
+    : undefined;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#FCFAF6] rounded-xl border border-[#E7E1D7] p-6">
-      {/* 2D Vector Spatial Map */}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 paper-surface rounded-3xl p-5 sm:p-6">
+      {/* Left: 2D Spatial Heatmap Radar */}
       <div className="lg:col-span-8 flex flex-col space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#E7E1D7]">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
           <div>
-            <h3 className="text-sm font-bold text-[#24251F] flex items-center gap-1.5 font-mono uppercase tracking-wider">
-              <MapPin className="w-4 h-4 text-[#35483A]" />
-              Campus Operational Pulse (Spatial Grid)
-            </h3>
-            <p className="text-xs text-[#77766E] mt-0.5">
-              Incident density across 6 monitored facility zones. Click any building node to inspect queue.
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 font-mono uppercase tracking-wider">
+              <Activity className="w-4 h-4 text-emerald-600" />
+              <span>Campus Operational Pulse (Spatial Grid)</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Live incident density across {CAMPUS_BUILDINGS.length} monitored zones. Click any building node to inspect.
             </p>
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-1 p-1 bg-[#F8F4ED] border border-[#E7E1D7] rounded-lg text-xs font-mono">
-            {['all', 'plumbing', 'electricity', 'cleanliness', 'internet'].map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setActiveCategory(cat)}
-                className={`px-2 py-0.5 rounded capitalize transition-colors ${
-                  activeCategory === cat
-                    ? 'bg-[#35483A] text-[#F8F4ED] font-bold'
-                    : 'text-[#77766E] hover:text-[#24251F]'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono">
+            {CATEGORY_FILTER_META.map((cat) => {
+              const Icon = cat.icon;
+              const isActive = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveCategory(cat.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-white text-emerald-800 font-bold shadow-xs ring-1 ring-slate-200/80'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {Icon && <Icon className="w-3 h-3" />}
+                  <span>{cat.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Architectural SVG Map Canvas */}
-        <div className="relative w-full h-[420px] bg-[#F8F4ED] rounded-xl overflow-hidden border border-[#E7E1D7] p-4 select-none">
-          {/* Subtle Campus Grid & Connecting Pathways */}
-          <svg className="absolute inset-0 w-full h-full stroke-[#D5CEBF]/60" xmlns="http://www.w3.org/2000/svg">
+        {/* Dark Blueprint Radar Heatmap Canvas */}
+        <div className="relative w-full h-[460px] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-inner select-none">
+          {/* Subtle Ambient Glows */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.12) 0%, rgba(15, 23, 42, 0) 65%)',
+            }}
+          />
+
+          {/* Blueprint Grid, Radar Rings & Telemetry Lines */}
+          <svg
+            className="absolute inset-0 w-full h-full"
+            xmlns="http://www.w3.org/2000/svg"
+          >
             <defs>
-              <pattern id="campus-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-                <path d="M 32 0 L 0 0 0 32" fill="none" stroke="currentColor" strokeWidth="0.7" />
+              <pattern
+                id="campus-blueprint-grid"
+                width="36"
+                height="36"
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d="M 36 0 L 0 0 0 36"
+                  fill="none"
+                  stroke="rgba(148, 163, 184, 0.08)"
+                  strokeWidth="1"
+                />
               </pattern>
             </defs>
-            <rect width="100%" height="100%" fill="url(#campus-grid)" />
-            {/* Walkway paths connecting buildings */}
-            <line x1="22%" y1="35%" x2="50%" y2="50%" stroke="#35483A" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.3" />
-            <line x1="20%" y1="68%" x2="50%" y2="50%" stroke="#35483A" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.3" />
-            <line x1="74%" y1="32%" x2="50%" y2="50%" stroke="#35483A" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.3" />
-            <line x1="78%" y1="72%" x2="50%" y2="50%" stroke="#35483A" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.3" />
-            <line x1="48%" y1="84%" x2="50%" y2="50%" stroke="#35483A" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.3" />
+            <rect width="100%" height="100%" fill="url(#campus-blueprint-grid)" />
+
+            {/* Concentric Radar Rings */}
+            <circle
+              cx="50%"
+              cy="50%"
+              r="18%"
+              fill="none"
+              stroke="rgba(16, 185, 129, 0.16)"
+              strokeDasharray="4 4"
+            />
+            <circle
+              cx="50%"
+              cy="50%"
+              r="34%"
+              fill="none"
+              stroke="rgba(56, 189, 248, 0.14)"
+              strokeDasharray="4 4"
+            />
+            <circle
+              cx="50%"
+              cy="50%"
+              r="48%"
+              fill="none"
+              stroke="rgba(148, 163, 184, 0.1)"
+            />
+
+            {/* Dynamic Telemetry Links to All Buildings */}
+            {CAMPUS_BUILDINGS.map((b) => (
+              <line
+                key={`link-${b.id}`}
+                x1="50%"
+                y1="50%"
+                x2={`${b.mapPosition.x}%`}
+                y2={`${b.mapPosition.y}%`}
+                stroke={
+                  selectedBuilding === b.building
+                    ? 'rgba(52, 211, 153, 0.65)'
+                    : 'rgba(56, 189, 248, 0.25)'
+                }
+                strokeWidth={selectedBuilding === b.building ? '2' : '1.2'}
+                strokeDasharray="4 4"
+              />
+            ))}
           </svg>
 
-          {/* Central Commons Label */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none text-center">
-            <div className="w-20 h-20 rounded-full border border-[#D5CEBF] bg-[#EDE4D7]/40 flex items-center justify-center">
-              <span className="text-[9px] font-mono font-bold text-[#77766E] uppercase tracking-wider text-center leading-tight">
-                Central<br/>Plaza
-              </span>
-            </div>
-          </div>
-
-          {/* Building Interactive Nodes */}
+          {/* Building Interactive Heat Nodes */}
           {CAMPUS_BUILDINGS.map((b) => {
-            const stats = buildingTicketStats[b.building] || { total: 0, plumbing: 0, electricity: 0, cleanliness: 0, internet: 0, urgent: 0 };
+            const stats = buildingTicketStats[b.building] || {
+              total: 0,
+              plumbing: 0,
+              electricity: 0,
+              cleanliness: 0,
+              internet: 0,
+              urgent: 0,
+            };
             const isSelected = selectedBuilding === b.building;
-            const categoryMatchCount = activeCategory === 'all' ? stats.total : (stats as any)[activeCategory] || 0;
+            const categoryMatchCount =
+              activeCategory === 'all' ? stats.total : stats[activeCategory] || 0;
+            const hasUrgent = stats.urgent > 0 && categoryMatchCount > 0;
 
             return (
-              <div
+              <button
                 key={b.id}
+                type="button"
                 onClick={() => handleSelect(b.building)}
                 style={{
                   left: `${b.mapPosition.x}%`,
                   top: `${b.mapPosition.y}%`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute cursor-pointer transition-all duration-200 group z-10 ${
-                  isSelected ? 'scale-105 z-20' : 'hover:scale-102'
+                className={`absolute cursor-pointer transition-all duration-200 group ${
+                  isSelected ? 'scale-105 z-30' : 'hover:scale-105 z-20'
                 }`}
               >
+                {/* Dynamic Heat Halo */}
+                {categoryMatchCount > 0 && (
+                  <span
+                    className={`pointer-events-none absolute -inset-3 rounded-3xl blur-md transition-opacity ${
+                      hasUrgent
+                        ? 'bg-rose-500/35 animate-pulse'
+                        : 'bg-amber-400/25'
+                    }`}
+                  />
+                )}
+
                 <div
-                  className={`p-2.5 rounded-lg border transition-all shadow-sm flex flex-col items-center ${
+                  className={`relative px-3 py-2.5 rounded-2xl border backdrop-blur-xl transition-all flex flex-col items-center min-w-[120px] ${
                     isSelected
-                      ? 'bg-[#35483A] text-[#F8F4ED] border-[#24251F] ring-2 ring-[#35483A]/30'
-                      : 'bg-[#FCFAF6] text-[#24251F] border-[#D5CEBF] hover:border-[#35483A]'
+                      ? 'bg-emerald-950/95 text-white border-emerald-400 ring-4 ring-emerald-400/25 shadow-2xl'
+                      : 'bg-slate-900/90 text-slate-100 border-slate-700/80 hover:border-emerald-400/60 shadow-lg'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 mb-0.5">
-                    <span className={`text-[10px] font-mono font-bold tracking-wider ${isSelected ? 'text-[#EDE4D7]' : 'text-[#35483A]'}`}>
+                    <span
+                      className={`text-[10px] font-mono font-bold tracking-wider ${
+                        isSelected ? 'text-emerald-300' : 'text-sky-300'
+                      }`}
+                    >
                       {b.buildingCode}
                     </span>
-                    {stats.urgent > 0 && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
+                    {hasUrgent ? (
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
+                      </span>
+                    ) : categoryMatchCount > 0 ? (
+                      <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    ) : (
+                      <span className="w-2 h-2 rounded-full bg-emerald-400" />
                     )}
                   </div>
-                  <span className="text-[11px] font-semibold truncate max-w-[120px] text-center">
-                    {b.building.split('(')[0]}
+
+                  <span className="text-[11px] font-semibold truncate max-w-[130px] text-center">
+                    {b.building.split('(')[0].trim()}
                   </span>
-                  <div className={`mt-1 font-mono text-[10px] px-1.5 py-0.5 rounded ${
-                    categoryMatchCount > 0
-                      ? isSelected ? 'bg-[#FCFAF6]/20 text-[#F8F4ED]' : 'bg-[#EDE4D7] text-[#35483A] font-bold'
-                      : 'text-[#77766E]'
-                  }`}>
-                    {categoryMatchCount} Active
+
+                  <div
+                    className={`mt-1.5 font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      hasUrgent
+                        ? 'bg-rose-500/20 text-rose-200 border-rose-400/30'
+                        : categoryMatchCount > 0
+                        ? 'bg-amber-500/20 text-amber-200 border-amber-400/30'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    }`}
+                  >
+                    {categoryMatchCount > 0 ? `${categoryMatchCount} Active` : 'Nominal'}
                   </div>
                 </div>
-              </div>
+              </button>
             );
           })}
+
+          {/* Bottom Intensity Legend */}
+          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div className="flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-full bg-slate-900/85 backdrop-blur-md border border-slate-700/80 text-[10px] font-mono text-slate-300 pointer-events-auto">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                Urgent Risk
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                Active Load
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                Nominal
+              </span>
+            </div>
+
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/85 backdrop-blur-md border border-slate-700/80 text-[10px] font-mono text-emerald-300">
+              <Layers className="w-3 h-3" />
+              <span>SPATIAL GRID LIVE</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Selected Facility Inspector */}
+      {/* Right: Selected Facility Inspector */}
       <div className="lg:col-span-4 flex flex-col space-y-4">
-        <div className="p-4 rounded-xl bg-[#F8F4ED] border border-[#E7E1D7] space-y-2">
-          <div className="flex items-center justify-between pb-2 border-b border-[#E7E1D7]">
-            <span className="font-mono text-xs font-bold text-[#35483A] uppercase tracking-wider">
+        {/* Dark Facility Telemetry Header Card */}
+        <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white shadow-lg space-y-3">
+          <div className="flex items-center justify-between pb-2.5 border-b border-white/10">
+            <span className="font-mono text-xs font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5" />
               {selectedBuildingObj?.buildingCode} Inspector
             </span>
-            <span className="text-[11px] font-mono text-[#77766E]">{selectedTickets.length} open issues</span>
+            <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-slate-200">
+              {selectedTickets.length} open
+            </span>
           </div>
-          <h4 className="text-sm font-bold text-[#24251F]">
-            {selectedBuilding}
-          </h4>
-          <p className="text-xs text-[#77766E]">
-            {selectedBuildingObj?.type.toUpperCase()} facility • {selectedBuildingObj?.floors.length} floor levels • {selectedBuildingObj?.rooms.length} registered room sectors.
-          </p>
+
+          <div>
+            <h3 className="text-base font-bold text-white leading-snug">
+              {selectedBuilding}
+            </h3>
+            <p className="text-[11px] font-mono text-slate-300 mt-1">
+              {selectedBuildingObj?.type.toUpperCase()} • {selectedBuildingObj?.floors.length} Floors • {selectedBuildingObj?.rooms.length} Sectors
+            </p>
+          </div>
+
+          {/* Mini Category Breakdown Pills */}
+          {selectedStats && (
+            <div className="grid grid-cols-4 gap-1.5 pt-1 text-center font-mono text-[10px]">
+              <div className="p-1.5 rounded-lg bg-white/5 border border-white/10">
+                <div className="text-sky-300 font-bold">{selectedStats.plumbing}</div>
+                <div className="text-slate-400">Plumb</div>
+              </div>
+              <div className="p-1.5 rounded-lg bg-white/5 border border-white/10">
+                <div className="text-amber-300 font-bold">{selectedStats.electricity}</div>
+                <div className="text-slate-400">Elec</div>
+              </div>
+              <div className="p-1.5 rounded-lg bg-white/5 border border-white/10">
+                <div className="text-emerald-300 font-bold">{selectedStats.cleanliness}</div>
+                <div className="text-slate-400">Clean</div>
+              </div>
+              <div className="p-1.5 rounded-lg bg-white/5 border border-white/10">
+                <div className="text-violet-300 font-bold">{selectedStats.internet}</div>
+                <div className="text-slate-400">Wi-Fi</div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Ticket List in Selected Facility */}
-        <div className="flex-1 space-y-2 max-h-[300px] overflow-y-auto">
+        <div className="flex-1 space-y-2.5 max-h-[340px] overflow-y-auto pr-0.5">
           {selectedTickets.length === 0 ? (
-            <div className="p-8 text-center text-xs font-mono text-[#77766E] border border-dashed border-[#D5CEBF] rounded-xl">
-              No unresolved tickets currently logged in this facility.
+            <div className="p-8 text-center text-xs font-mono text-slate-500 border border-dashed border-slate-300 rounded-2xl bg-slate-50/70">
+              No unresolved tickets matching current filter in this facility.
             </div>
           ) : (
             selectedTickets.map((t) => (
               <Link
                 key={t.id}
                 href={`/staff/tickets/${t.id}`}
-                className="p-3 rounded-lg border border-[#E7E1D7] bg-[#FCFAF6] hover:bg-[#F8F4ED] transition-colors block space-y-1 group"
+                className="p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-emerald-300 hover:shadow-md transition-all block space-y-1.5 group"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-[#35483A]">{t.ticketNumber}</span>
-                  <span className={`text-[10px] font-mono font-bold uppercase px-1.5 py-0.2 rounded border ${PRIORITY_COLORS[t.priority]?.bg || 'bg-stone-100'} ${PRIORITY_COLORS[t.priority]?.text || 'text-stone-800'}`}>
-                    {t.priority}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-bold text-emerald-700">
+                    {t.ticketNumber}
                   </span>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        CATEGORY_COLORS[t.category]?.bg || 'bg-slate-100'
+                      } ${CATEGORY_COLORS[t.category]?.text || 'text-slate-700'}`}
+                    >
+                      {CATEGORY_LABELS[t.category]}
+                    </span>
+                    <span
+                      className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full border ${
+                        PRIORITY_COLORS[t.priority]?.bg || 'bg-slate-100'
+                      } ${PRIORITY_COLORS[t.priority]?.text || 'text-slate-800'}`}
+                    >
+                      {t.priority}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-xs font-medium text-[#24251F] group-hover:text-[#35483A] truncate">
+                <div className="text-xs sm:text-sm font-semibold text-slate-900 group-hover:text-emerald-700 truncate">
                   {t.title}
                 </div>
-                <div className="text-[11px] text-[#77766E] font-mono flex items-center justify-between">
-                  <span>Fl. {t.floor || 'G'} • {t.room}</span>
-                  <span className="flex items-center text-[#35483A] group-hover:underline">Inspect <ArrowRight className="w-3 h-3 ml-0.5" /></span>
+                <div className="text-[11px] text-slate-500 font-mono flex items-center justify-between pt-0.5">
+                  <span className="truncate">
+                    Fl. {t.floor || 'G'} • {t.room}
+                  </span>
+                  <span className="flex items-center text-emerald-700 font-bold shrink-0 ml-2">
+                    Inspect
+                    <ArrowRight className="w-3 h-3 ml-0.5 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
                 </div>
               </Link>
             ))

@@ -4,13 +4,22 @@ import { authenticateUser, SESSION_COOKIE_NAME } from '@/lib/auth/service';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { email, password } = body;
+    const { email, password, expectedRole } = body;
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
     }
 
-    const { user, sessionToken } = await authenticateUser({ email, password });
+    const validExpectedRole =
+      expectedRole === 'student' || expectedRole === 'staff' || expectedRole === 'admin'
+        ? expectedRole
+        : undefined;
+
+    const { user, sessionToken } = await authenticateUser({
+      email,
+      password,
+      expectedRole: validExpectedRole,
+    });
 
     const response = NextResponse.json({ user, success: true });
 
